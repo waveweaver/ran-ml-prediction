@@ -1,0 +1,12 @@
+{
+  "timings_s": {
+    "throughput": 1029.6,
+    "classify": 161.7,
+    "anomaly": 63.4,
+    "cluster": 33.2,
+    "report": 0.8
+  },
+  "python": "3.12.1",
+  "seed": 0,
+  "optuna_trials": 15
+}

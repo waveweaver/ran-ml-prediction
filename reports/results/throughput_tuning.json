@@ -1,0 +1,24 @@
+{
+  "observed": {
+    "eta": 0.06180240799014077,
+    "max_depth": 8,
+    "min_child_weight": 1.7520759784129354,
+    "subsample": 0.972334458524792,
+    "colsample_bytree": 0.7131089930500429,
+    "lambda": 0.045566719139214756,
+    "num_boost_round": 600,
+    "val_mae": 0.02391959271884634,
+    "n_trials": 15
+  },
+  "+allocation": {
+    "eta": 0.06180240799014077,
+    "max_depth": 8,
+    "min_child_weight": 1.7520759784129354,
+    "subsample": 0.972334458524792,
+    "colsample_bytree": 0.7131089930500429,
+    "lambda": 0.045566719139214756,
+    "num_boost_round": 600,
+    "val_mae": 0.02398744745049575,
+    "n_trials": 15
+  }
+}
