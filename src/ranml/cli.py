@@ -76,7 +76,9 @@ def main(argv: list[str] | None = None) -> None:
     meta = out / "run_metadata.json"
     prev = json.loads(meta.read_text()) if meta.exists() else {}
     prev.setdefault("timings_s", {}).update(timings)
-    prev.update(python=platform.python_version(), seed=args.seed, optuna_trials=args.trials)
+    prev.update(python=platform.python_version(), seed=args.seed)
+    if args.cmd in ("throughput", "all"):
+        prev["optuna_trials"] = args.trials
     meta.write_text(json.dumps(prev, indent=2))
 
 
