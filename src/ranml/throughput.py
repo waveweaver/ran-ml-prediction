@@ -54,16 +54,18 @@ def tune_xgboost(Xtr, ytr, Xva, yva, n_trials: int, seed: int = 0) -> dict:
     def objective(trial):
         params = {
             "objective": "reg:absoluteerror", "tree_method": "hist", "seed": seed,
-            "eta": trial.suggest_float("eta", 0.02, 0.3, log=True),
+            "eta": trial.suggest_float("eta", 0.05, 0.3, log=True),
             "max_depth": trial.suggest_int("max_depth", 3, 10),
             "min_child_weight": trial.suggest_float("min_child_weight", 1, 50, log=True),
             "subsample": trial.suggest_float("subsample", 0.5, 1.0),
             "colsample_bytree": trial.suggest_float("colsample_bytree", 0.4, 1.0),
             "lambda": trial.suggest_float("lambda", 1e-3, 10, log=True),
         }
-        booster = xgb.train(params, dtr, num_boost_round=1500, evals=[(dva, "val")],
-                            early_stopping_rounds=50, verbose_eval=False)
+        booster = xgb.train(params, dtr, num_boost_round=600, evals=[(dva, "val")],
+                            early_stopping_rounds=30, verbose_eval=False)
         trial.set_user_attr("best_iteration", booster.best_iteration)
+        print(f"  trial {trial.number}: val MAE {booster.best_score:.4f} "
+              f"({booster.best_iteration + 1} rounds)", flush=True)
         return booster.best_score
 
     study = optuna.create_study(direction="minimize",
@@ -76,8 +78,8 @@ def tune_xgboost(Xtr, ytr, Xva, yva, n_trials: int, seed: int = 0) -> dict:
     return best
 
 
-def run(win: pd.DataFrame, split: pd.Series, out: Path, n_trials: int = 30,
-        tune_rows: int = 400_000, seed: int = 0) -> pd.DataFrame:
+def run(win: pd.DataFrame, split: pd.Series, out: Path, n_trials: int = 15,
+        tune_rows: int = 200_000, seed: int = 0) -> pd.DataFrame:
     import xgboost as xgb
     from sklearn.ensemble import HistGradientBoostingRegressor
     from sklearn.impute import SimpleImputer
@@ -100,10 +102,12 @@ def run(win: pd.DataFrame, split: pd.Series, out: Path, n_trials: int = 30,
 
     tuned = {}
     for fs_name, feats in (("observed", OBSERVED), ("+allocation", WITH_ALLOCATION)):
+        print(f"[throughput] {fs_name}: fitting ridge and hist_gb on {len(tr)} rows", flush=True)
         ridge = make_pipeline(SimpleImputer(), StandardScaler(), Ridge(alpha=1.0))
         ridge.fit(tr[feats], tr.target_dl_mbps)
         hgb = HistGradientBoostingRegressor(loss="absolute_error", random_state=seed)
         hgb.fit(tr[feats], tr.target_dl_mbps)
+        print(f"[throughput] {fs_name}: tuning xgboost ({n_trials} trials)", flush=True)
         best = tune_xgboost(tune_tr[feats], tune_tr.target_dl_mbps, va[feats],
                             va.target_dl_mbps, n_trials=n_trials, seed=seed)
         tuned[fs_name] = best
@@ -112,6 +116,7 @@ def run(win: pd.DataFrame, split: pd.Series, out: Path, n_trials: int = 30,
         params.update(objective="reg:absoluteerror", tree_method="hist", seed=seed)
         booster = xgb.train(params, xgb.DMatrix(tr[feats], tr.target_dl_mbps),
                             num_boost_round=best["num_boost_round"])
+        print(f"[throughput] {fs_name}: best val MAE {best['val_mae']:.4f}", flush=True)
         booster.save_model(str(out / f"xgb_throughput_{fs_name.strip('+')}.json"))
         for name, ev in eval_sets.items():
             preds[(name, f"ridge {fs_name}")] = ridge.predict(ev[feats])
