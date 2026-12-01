@@ -105,3 +105,11 @@ def test_rolling_z_flags_a_drop_using_only_the_past():
     z = rolling_z(df.reset_index(drop=True))
     assert z[25] > 10
     assert np.abs(z[:25]).max() < 6
+
+
+def test_experiment_key_matches_row_by_row_join():
+    from ranml.data import EXPERIMENT, experiment_key
+
+    df = make_windows(n_exp=7).sample(frac=1.0, random_state=3)  # shuffled row order
+    naive = df[EXPERIMENT].astype(str).agg("/".join, axis=1)
+    assert experiment_key(df).equals(naive)

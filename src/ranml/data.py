@@ -82,4 +82,13 @@ def add_features(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def experiment_key(df: pd.DataFrame) -> pd.Series:
-    return df[EXPERIMENT].astype(str).agg("/".join, axis=1)
+    """'dataset/grouping/mobility/distance/sched_dir/tr/exp' for every row.
+
+    Built once per experiment (~1,000 of them) and mapped back, instead of joining strings
+    row by row over millions of rows."""
+    # With sort=False, ngroup numbers groups in order of first appearance, which is the
+    # order drop_duplicates keeps.
+    codes = df.groupby(EXPERIMENT, sort=False, observed=True).ngroup().to_numpy()
+    first = df.drop_duplicates(EXPERIMENT)[EXPERIMENT]
+    labels = first.astype(str).agg("/".join, axis=1).to_numpy()
+    return pd.Series(labels[codes], index=df.index)
