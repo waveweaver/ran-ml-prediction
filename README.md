@@ -12,7 +12,8 @@ production network. Anomaly-detection results use **synthetically injected** fau
 
 ## Setup that keeps the evaluation honest
 
-* **Unit**: one UE in one 5 s window (20 reports at 250 ms), 2.9M windows in total.
+* **Unit**: one UE in one 5 s window (20 reports at 250 ms), 2.9M windows in total (the sum
+  of the split sizes below).
 * **Splits by experiment**: consecutive windows of a UE are near-copies, so whole experiments
   go to one split. A test asserts no experiment spans two splits.
 * **Held-out configurations** (`test_cfg`): every experiment of four ColO-RAN RBG allocations
@@ -44,6 +45,13 @@ Copied from [reports/summary.md](reports/summary.md), which `ranml report` gener
 | Ridge | 0.0723 [0.0611, 0.0858] | 0.1154 [0.1103, 0.1199] |
 | HistGradientBoosting | 0.0699 [0.0602, 0.0810] | 0.1084 [0.1044, 0.1120] |
 | **XGBoost (Optuna-tuned)** | **0.0559 [0.0472, 0.0663]** | **0.0945 [0.0900, 0.0986]** |
+
+**Unequal tuning budgets.** The learned models were not tuned equally. XGBoost had 15 Optuna
+trials on the validation split (`ranml --trials 15 throughput`); Ridge used a fixed
+`alpha=1.0` and HistGradientBoosting its scikit-learn defaults (absolute-error loss), with no
+tuning trials at all. Part of XGBoost's lead over Ridge and HistGradientBoosting may come from
+that extra tuning, so the table compares tuned XGBoost with untuned alternatives, not the
+model families at their best.
 
 XGBoost cuts the persistence error by 24% on held-out experiments and by 20% on unseen
 slicing configurations (R² 0.977 and 0.923). Across all slices the MAE drops from 0.0287 to
@@ -100,6 +108,24 @@ The clusters line up with traffic class (adjusted Rand index 0.45) and not with 
 policy (0.04) or allocation level (0.04), which matches the finding in oran-kpi-analytics
 that the policy effect is small compared with the traffic class.
 
+## Where the numbers come from
+
+Each command writes a tracked file under `reports/results/`, and `ranml report` copies the
+tables into [reports/summary.md](reports/summary.md). The commands need `data/windows.parquet`
+from `ranml build` first (see [Run it](#run-it)). Percentages in the text ("cuts the error by
+24%", "about a third") are ratios of values in these files.
+
+| README section | Command | Output file |
+|---|---|---|
+| Split sizes and the 2.9M total | any of `ranml throughput / classify / anomaly / cluster` | [reports/results/split_sizes.csv](reports/results/split_sizes.csv) |
+| 1. Throughput table, R², all-slice MAE, +allocation comparison | `ranml --trials 15 throughput` | [reports/results/throughput_metrics.csv](reports/results/throughput_metrics.csv) |
+| 1. Tuning (15 trials, 600-round cap) | `ranml --trials 15 throughput` | [reports/results/throughput_tuning.json](reports/results/throughput_tuning.json) |
+| 1. SHAP ranking | `ranml --trials 15 throughput` | [reports/results/throughput_shap_importance.csv](reports/results/throughput_shap_importance.csv) |
+| 2. Traffic-class table | `ranml classify` | [reports/results/traffic_class_metrics.csv](reports/results/traffic_class_metrics.csv) (confusion matrices: [traffic_class_confusion.json](reports/results/traffic_class_confusion.json)) |
+| 3. Anomaly table and per-fault event recall | `ranml anomaly` (after `throughput`; it reuses the saved XGBoost model) | [reports/results/anomaly_metrics.csv](reports/results/anomaly_metrics.csv) |
+| 4. Clustering (k, silhouette, ARI) | `ranml cluster` | [reports/results/clustering_metrics.csv](reports/results/clustering_metrics.csv) |
+| Run times and seed (Run it) | every `ranml` step | [reports/results/run_metadata.json](reports/results/run_metadata.json) (`timings_s`, `seed`) |
+
 ## How it works
 
 ```
@@ -133,13 +159,14 @@ ranml --processed ../oran-kpi-analytics/data/processed build
 ranml --trials 15 throughput && ranml classify && ranml anomaly && ranml cluster && ranml report
 ```
 
-Measured on a Ryzen 7 5800H laptop with 8 GB RAM: build 85 s, throughput 17 min, classify
-2.7 min, anomaly 1 min, cluster 33 s. Seed 0 everywhere.
+Step run times on a laptop CPU, from `timings_s` in
+[reports/results/run_metadata.json](reports/results/run_metadata.json): throughput 17 min,
+classify 2.7 min, anomaly 1 min, cluster 33 s. Seed 0 everywhere.
 
 ## Tests
 
 ```bash
-pytest -q    # 9 tests
+pytest -q
 ```
 
 On synthetic windows: lags and targets never link non-consecutive windows; splits keep
@@ -160,6 +187,12 @@ windows; experiment keys match a row-by-row join.
 * **5 s windows.** Sub-second prediction (what a near-real-time RIC would need at 10 ms
   granularity) is not studied.
 * **One label source.** Traffic classes come from the dataset's slice assignment.
+
+## Authorship
+
+Designed, built and maintained by Harsha Guntaka ([@waveweaver](https://github.com/waveweaver)).
+Upstream code, datasets and models are credited in [ATTRIBUTION.md](ATTRIBUTION.md); see also
+[CONTRIBUTORS.md](CONTRIBUTORS.md).
 
 ## Attribution and license
 
